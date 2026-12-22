@@ -41,6 +41,8 @@ export function InspectLink() {
 
 function Overlay({ stop }: { stop: () => void }) {
   const [target, setTarget] = useState<{ el: Element; box: DOMRect } | null>(null);
+  // A click holds the panel on one element, so there's time to compare formats and copy.
+  const [held, setHeld] = useState(false);
   const [format, setFormat] = useFormat();
   const { result, copy } = useCopy();
   const touch = useMedia("(pointer: coarse)");
@@ -51,20 +53,28 @@ function Overlay({ stop }: { stop: () => void }) {
     return found;
   };
 
-  const onMove = useEffectEvent((e: Event) => void aim(e.target));
+  const onMove = useEffectEvent((e: Event) => {
+    if (!held) aim(e.target);
+  });
   const onClick = useEffectEvent((e: MouseEvent) => {
     const found = aim(e.target);
     if (!found) return;
     e.preventDefault();
     e.stopPropagation();
-    copy(toCode(found, format));
+    // Clicking the held element again lets it go.
+    setHeld(!(held && found === target?.el));
   });
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key === "Escape") stop();
+    if (e.key !== "Escape") return;
+    if (held) setHeld(false);
+    else stop();
   });
   const follow = useEffectEvent(() => {
     if (target?.el.isConnected) aim(target.el);
-    else setTarget(null);
+    else {
+      setTarget(null);
+      setHeld(false);
+    }
   });
 
   useEffect(() => {
@@ -96,7 +106,7 @@ function Overlay({ stop }: { stop: () => void }) {
     <>
       {box && (
         <div
-          className={box.top < 90 ? "hl low" : "hl"}
+          className={`hl${box.top < 90 ? " low" : ""}${held ? " held" : ""}`}
           style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
         >
           <span>
@@ -109,7 +119,15 @@ function Overlay({ stop }: { stop: () => void }) {
           el={target?.el ?? null}
           format={format}
           onFormat={setFormat}
-          hint={touch ? "Tap anything to copy it" : "Click to copy. Esc to stop."}
+          hint={
+            held
+              ? touch
+                ? "Held. Tap it again to let go."
+                : "Held. Esc to let go."
+              : touch
+                ? "Tap anything to hold it"
+                : "Click to hold. Esc to stop."
+          }
           action={
             <button type="button" className="cp" onClick={() => target && copy(toCode(target.el, format))}>
               {result || "Copy"}
