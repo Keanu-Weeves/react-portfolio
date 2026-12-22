@@ -639,6 +639,9 @@ td button {
   padding: 5px 7px;
   white-space: nowrap;
 }
+.hl.held {
+  border-width: 2px;
+}
 .hl.low span {
   bottom: auto;
   top: 0;

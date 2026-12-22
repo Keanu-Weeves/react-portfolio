@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BurglarDemo } from "@/components/BurglarDemo";
@@ -25,20 +25,42 @@ const page = (onLink = vi.fn()) => (
   </InspectProvider>
 );
 
-it("copies a link's styles in Inspect mode without following it, then stops on Escape", async () => {
+it("holds a clicked link without following it, copies the chosen format, then lets go and stops on Escape", async () => {
   const user = userEvent.setup();
   const onLink = vi.fn();
   render(page(onLink));
   await user.click(screen.getByRole("button", { name: "Inspect" }));
   await user.click(screen.getByRole("link"));
   expect(onLink).not.toHaveBeenCalled();
-  expect(await navigator.clipboard.readText()).toMatch(/^a \{\n/);
+  expect(await navigator.clipboard.readText()).toBe("");
 
+  const panel = within(screen.getByRole("complementary"));
+  await user.hover(screen.getByRole("heading"));
+  await user.click(panel.getByRole("button", { name: "React" }));
+  await user.click(panel.getByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toMatch(/^<a className=/);
+
+  await user.keyboard("{Escape}");
+  await user.hover(screen.getByRole("heading"));
+  expect(panel.getByText("h1")).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("complementary")).toBeNull();
   expect(document.body.classList.contains("on")).toBe(false);
   await user.click(screen.getByRole("link"));
   expect(onLink).toHaveBeenCalledOnce();
+});
+
+it("moves the hold to another element, and lets go when it's clicked again", async () => {
+  const user = userEvent.setup();
+  render(page());
+  await user.click(screen.getByRole("button", { name: "Inspect" }));
+  const panel = within(screen.getByRole("complementary"));
+  await user.click(screen.getByRole("link"));
+  await user.click(screen.getByRole("heading"));
+  expect(panel.getByText("h1")).toBeTruthy();
+  expect(panel.getByText(/^Held/)).toBeTruthy();
+  await user.click(screen.getByRole("heading"));
+  expect(panel.queryByText(/^Held/)).toBeNull();
 });
 
 it("turns Inspect mode off on a new page", async () => {
